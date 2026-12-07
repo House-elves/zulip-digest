@@ -256,6 +256,7 @@ class ZulipTab extends LitElement {
                     @run-picked=${e => { this._picked = e.detail; this._load(); }}
                     @run-finished=${() => { this._picked = null; this._load(); }}></elf-run-bar>
                 ${this._error ? html`<p class="error" role="alert">${this._error}</p>` : ''}
+                ${r?.data?.status === 'failed' ? html`<p class="error" role="alert">No summaries in this run, only the messages: ${r.data.error ?? 'the coding agent gave none'}</p>` : ''}
                 ${this._loading && !r ? html`<div class="topics">${[1, 2, 3].map(() => html`<div class="skeleton"></div>`)}</div>` : ''}
                 ${r ? html`
                     ${this._allBar(open)}

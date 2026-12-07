@@ -13,6 +13,15 @@ public class TopicDigest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    /** Why the last generate() returned no digest for messages it was given, or null when it gave some. */
+    static volatile String failure;
+
+    private static Map<String, String> fail(String why) {
+        failure = why;
+        System.err.println("  " + why);
+        return Map.of();
+    }
+
     /** The key a topic's digest is stored under: "stream > topic". */
     static String key(ZulipChat.ZulipMessage m) {
         return m.stream() + " > " + m.topic();
@@ -20,6 +29,7 @@ public class TopicDigest {
 
     /** Digest per topic key; empty when there is nothing to digest or Claude fails (the messages still show). */
     static Map<String, String> generate(List<ZulipChat.ZulipMessage> messages) {
+        failure = null;
         if (messages.isEmpty()) return Map.of();
         Map<String, List<ZulipChat.ZulipMessage>> byTopic = new LinkedHashMap<>();
         for (ZulipChat.ZulipMessage m : messages) byTopic.computeIfAbsent(key(m), k -> new ArrayList<>()).add(m);
@@ -48,21 +58,19 @@ public class TopicDigest {
             }
             if (!process.waitFor(5, TimeUnit.MINUTES)) {
                 process.destroyForcibly();
-                System.err.println("  Zulip digest timed out");
-                return Map.of();
+                return fail("Zulip digest timed out after 5 minutes");
             }
             String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
             if (process.exitValue() != 0) {
-                System.err.println("  Zulip digest failed: " + out.substring(0, Math.min(300, out.length())));
-                return Map.of();
+                return fail("Zulip digest failed (exit " + process.exitValue() + "): "
+                        + (out.isEmpty() ? "the coding agent gave no answer" : out.substring(0, Math.min(300, out.length()))));
             }
             JsonNode answer = MAPPER.readTree(out);
             if (answer.path("total_cost_usd").isNumber()) AI_COST.add(answer.path("total_cost_usd").asDouble());
             out = answer.path("result").asText("");
             int start = out.indexOf('{'), end = out.lastIndexOf('}');
             if (start < 0 || end < start) {
-                System.err.println("  Zulip digest returned no JSON: " + out.substring(0, Math.min(300, out.length())));
-                return Map.of();
+                return fail("Zulip digest returned no JSON: " + out.substring(0, Math.min(300, out.length())));
             }
             JsonNode json = MAPPER.readTree(out.substring(start, end + 1));
             Map<String, String> digests = new LinkedHashMap<>();
@@ -70,11 +78,10 @@ public class TopicDigest {
                 int i = f.getKey().matches("T\\d+") ? Integer.parseInt(f.getKey().substring(1)) - 1 : -1;
                 if (i >= 0 && i < keys.size() && f.getValue().isTextual()) digests.put(keys.get(i), f.getValue().asText());
             });
-            if (digests.isEmpty()) System.err.println("  Zulip digest matched no topic: " + out.substring(0, Math.min(300, out.length())));
+            if (digests.isEmpty()) return fail("Zulip digest matched no topic: " + out.substring(0, Math.min(300, out.length())));
             return digests;
         } catch (Exception e) {
-            System.err.println("  Error generating the Zulip digest: " + e.getMessage());
-            return Map.of();
+            return fail("Error generating the Zulip digest: " + e.getMessage());
         }
     }
 }

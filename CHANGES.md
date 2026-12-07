@@ -3,6 +3,12 @@
 What changed for you in each version of the Zulip elf, newest first. The desk shows the parts that are new when it offers you an
 update.
 
+## 1.10.0
+
+- A run that read your messages but couldn't sum them up (the coding agent failed or gave no answer) is now recorded as
+  failed: the tab says why above the topics, the run list marks it "(failed)", and the desk shows the run failed. Before,
+  it looked like a normal run that just had no summaries. Its messages are still there to read.
+
 ## 1.9.0
 
 - Find out can look in one of your open PRs instead of the repo's default branch: once a repo is in the box, a choice

@@ -91,9 +91,16 @@ public class ZulipDigest implements Callable<Integer> {
         runData.put("zulip", Map.of("messages", list, "digests", digests));
         runData.put("durationMs", System.currentTimeMillis() - startTime);
         runData.put("aiCost", TopicDigest.AI_COST.sum());
-        runData.put("status", "success");
+        // Messages but no summary of them: saved (the messages still show), but a failed run, not a quiet success.
+        String failure = digests.isEmpty() ? TopicDigest.failure : null;
+        runData.put("status", failure == null ? "success" : "failed");
+        if (failure != null) runData.put("error", failure);
         if (dryRun) System.out.println("Dry run: the digest isn't saved.");
         else save(runData);
+        if (failure != null) {
+            System.err.println("No summaries this run: " + failure);
+            return 1;
+        }
         System.out.println("Done!");
         return 0;
     }
